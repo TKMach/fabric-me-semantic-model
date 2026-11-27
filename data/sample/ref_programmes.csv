@@ -1,0 +1,11 @@
+programme_id,programme_name,programme_family,funder,start_date,end_date,include_in_reporting,turnover_from_income,reporting_mode
+LEG08,Legacy Enterprise 2008,Legacy Enterprise,Funder Delta,2008-03-01,2013-12-31,True,False,annual
+GA08,Growth Accelerator 08,Growth Accelerator,Foundation Beta,2016-03-01,2018-02-28,True,True,monthly
+GA12,Growth Accelerator 12,Growth Accelerator,Foundation Beta,2019-04-01,2021-03-31,True,False,monthly
+GA16,Growth Accelerator 16,Growth Accelerator,Foundation Beta,2024-02-01,2026-01-31,True,False,monthly
+GA18,Growth Accelerator 18,Growth Accelerator,Foundation Beta,2026-02-01,2027-12-31,True,False,monthly
+YS2,Youth Start-up 2,Youth Start-up,Bank Alpha,2023-03-01,2024-02-29,True,False,monthly
+YS3,Youth Start-up 3,Youth Start-up,Bank Alpha,2025-04-01,2026-09-30,True,False,monthly
+MA1,Market Access 1,Market Access,Bank Alpha,2025-07-01,2026-12-31,True,False,monthly
+CE1,Circular Economy 1,Circular Economy,Bank Gamma,2026-02-01,2027-01-31,True,False,monthly
+TEST,Internal Test Programme,Internal,Internal,2025-01-01,2026-12-31,False,False,monthly

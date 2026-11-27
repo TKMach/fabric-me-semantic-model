@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "as_of": "2026-11-10",
+  "deadline_day": 15,
+  "expected": {
+    "expected_months": 3039,
+    "reported": 2695,
+    "partial": 88,
+    "missing": 228,
+    "not_yet_due": 28,
+    "extreme_outliers": 17,
+    "review_outliers": 17,
+    "duplicates_resolved": 109,
+    "late_reports_used": 57,
+    "income_fallback_months": 469,
+    "never_reported_leavers": 5,
+    "excluded_test_participants": 4
+  }
+}

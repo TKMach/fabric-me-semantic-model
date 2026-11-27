@@ -1,0 +1,171 @@
+// =====================================================================================================
+// SM_ME_Reporting - governed measures
+// Paste into Power BI "DAX query view" (DEFINE block) or apply with Tabular Editor.
+// Every measure here has an entry in semantic/metrics.yml (definition, owner, refresh, SQL reference);
+// tests/test_semantic.py fails the build if the two drift apart.
+//
+// Conventions
+//   * Measures never read raw columns for totals: outlier months (outlier_status = "EXCLUDE") are
+//     removed once, inside the base measures, so every derived measure inherits the rule.
+//   * Missing is never zero: no measure converts BLANK to 0.
+//   * Programme-level filtering (include_in_reporting = TRUE) is applied by the report / app filter.
+// =====================================================================================================
+DEFINE
+
+    // ---------------------------------------------------------------- Programme and SMEs
+    MEASURE dim_participant[SMEs Supported] =
+        DISTINCTCOUNT ( dim_participant[participant_id] )
+
+    MEASURE dim_participant[Active SMEs] =
+        CALCULATE ( [SMEs Supported], dim_participant[roster_status] = "Active" )
+
+    MEASURE fact_sme_month[Reporting SMEs] =
+        DISTINCTCOUNT ( fact_sme_month[participant_id] )
+
+    MEASURE dim_participant[% Women-owned] =
+        DIVIDE (
+            CALCULATE ( [SMEs Supported], dim_participant[women_owned] = TRUE () ),
+            CALCULATE ( [SMEs Supported], NOT ISBLANK ( dim_participant[women_owned] ) )   // not captured = excluded from base
+        )
+
+    // ---------------------------------------------------------------- Financial
+    MEASURE fact_sme_month[Turnover] =
+        CALCULATE ( SUM ( fact_sme_month[turnover] ), KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ) )
+
+    MEASURE fact_sme_month[Net Profit] =
+        CALCULATE ( SUM ( fact_sme_month[net_profit] ), KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ) )
+
+    MEASURE fact_sme_month[Total Income] =
+        CALCULATE ( SUM ( fact_sme_month[income] ), KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ) )
+
+    MEASURE fact_sme_month[Total Expenses] =
+        CALCULATE ( SUM ( fact_sme_month[expenses] ), KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ) )
+
+    MEASURE fact_sme_month[Net Margin] =
+        VAR BothReported =
+            CALCULATETABLE (
+                fact_sme_month,
+                KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ),
+                NOT ISBLANK ( fact_sme_month[turnover] ),
+                NOT ISBLANK ( fact_sme_month[net_profit] )
+            )
+        RETURN
+            DIVIDE ( SUMX ( BothReported, fact_sme_month[net_profit] ), SUMX ( BothReported, fact_sme_month[turnover] ) )
+
+    MEASURE fact_sme_month[Avg Monthly Turnover per SME] =
+        DIVIDE (
+            [Turnover],
+            CALCULATE (
+                COUNTROWS ( fact_sme_month ),
+                KEEPFILTERS ( fact_sme_month[outlier_status] <> "EXCLUDE" ),
+                NOT ISBLANK ( fact_sme_month[turnover] )
+            )
+        )
+
+    MEASURE fact_sme_month[Profitable SMEs (Latest)] =
+        SUMX (
+            VALUES ( fact_sme_month[participant_id] ),
+            VAR LastKey = CALCULATE ( MAX ( fact_sme_month[period_key] ), NOT ISBLANK ( fact_sme_month[net_profit] ) )
+            VAR LastProfit = CALCULATE ( SUM ( fact_sme_month[net_profit] ), fact_sme_month[period_key] = LastKey )
+            RETURN IF ( LastProfit > 0, 1 )
+        )
+
+    // ---------------------------------------------------------------- Jobs
+    MEASURE fact_sme_month[Net Jobs] =
+        SUMX (
+            VALUES ( fact_sme_month[participant_id] ),
+            VAR FirstKey = CALCULATE ( MIN ( fact_sme_month[period_key] ), fact_sme_month[has_jobs] = TRUE () )
+            VAR LastKey  = CALCULATE ( MAX ( fact_sme_month[period_key] ), fact_sme_month[has_jobs] = TRUE () )
+            VAR FirstEmp = CALCULATE ( SUM ( fact_sme_month[total_employees] ), fact_sme_month[period_key] = FirstKey )
+            VAR LastEmp  = CALCULATE ( SUM ( fact_sme_month[total_employees] ), fact_sme_month[period_key] = LastKey )
+            RETURN LastEmp - FirstEmp
+        )
+
+    MEASURE fact_sme_month[Net Permanent Jobs (Period)] =
+        SUMX (
+            VALUES ( fact_sme_month[participant_id] ),
+            VAR FirstKey = CALCULATE ( MIN ( fact_sme_month[period_key] ), NOT ISBLANK ( fact_sme_month[permanent_employees] ) )
+            VAR LastKey  = CALCULATE ( MAX ( fact_sme_month[period_key] ), NOT ISBLANK ( fact_sme_month[permanent_employees] ) )
+            VAR FirstEmp = CALCULATE ( SUM ( fact_sme_month[permanent_employees] ), fact_sme_month[period_key] = FirstKey )
+            VAR LastEmp  = CALCULATE ( SUM ( fact_sme_month[permanent_employees] ), fact_sme_month[period_key] = LastKey )
+            RETURN LastEmp - FirstEmp
+        )
+
+    MEASURE fact_sme_month[Employees (Latest)] =
+        SUMX (
+            VALUES ( fact_sme_month[participant_id] ),
+            VAR LastKey = CALCULATE ( MAX ( fact_sme_month[period_key] ), fact_sme_month[has_jobs] = TRUE () )
+            RETURN CALCULATE ( SUM ( fact_sme_month[total_employees] ), fact_sme_month[period_key] = LastKey )
+        )
+
+    MEASURE fact_sme_month[Employees (Active SMEs)] =
+        CALCULATE ( [Employees (Latest)], dim_participant[roster_status] = "Active" )
+
+    // ---------------------------------------------------------------- Reporting tracker
+    MEASURE fact_reporting_tracker[Tracker Expected] =
+        COUNTROWS ( fact_reporting_tracker )
+
+    MEASURE fact_reporting_tracker[Tracker Due] =
+        CALCULATE ( COUNTROWS ( fact_reporting_tracker ), fact_reporting_tracker[is_due] = TRUE () )
+
+    MEASURE fact_reporting_tracker[Tracker Reported] =
+        CALCULATE (
+            COUNTROWS ( fact_reporting_tracker ),
+            fact_reporting_tracker[is_due] = TRUE (),
+            fact_reporting_tracker[report_status] = "Reported"
+        )
+
+    MEASURE fact_reporting_tracker[Tracker Missing] =
+        CALCULATE ( COUNTROWS ( fact_reporting_tracker ), fact_reporting_tracker[report_status] = "Missing" )
+
+    MEASURE fact_reporting_tracker[Tracker Partial] =
+        CALCULATE ( COUNTROWS ( fact_reporting_tracker ), fact_reporting_tracker[report_status] = "Partial" )
+
+    MEASURE fact_reporting_tracker[Tracker Not Yet Due] =
+        CALCULATE ( COUNTROWS ( fact_reporting_tracker ), fact_reporting_tracker[report_status] = "Not yet due" )
+
+    MEASURE fact_reporting_tracker[Tracker Reporting Rate] =
+        DIVIDE ( [Tracker Reported], [Tracker Due] )
+
+    MEASURE fact_reporting_tracker[SMEs with Missing Reports] =
+        CALCULATE (
+            DISTINCTCOUNT ( fact_reporting_tracker[participant_id] ),
+            fact_reporting_tracker[report_status] IN { "Missing", "Partial" }
+        )
+
+    // ---------------------------------------------------------------- Risk (internal only)
+    MEASURE fact_sme_risk_monthly[SMEs Assessed] =
+        DISTINCTCOUNT ( fact_sme_risk_monthly[participant_id] )
+
+    MEASURE fact_sme_risk_monthly[Critical SMEs] =
+        CALCULATE ( [SMEs Assessed], fact_sme_risk_monthly[risk_tier] = "Critical" )
+
+    MEASURE fact_sme_risk_monthly[High Risk SMEs] =
+        CALCULATE ( [SMEs Assessed], fact_sme_risk_monthly[risk_tier] = "High" )
+
+    MEASURE fact_sme_risk_monthly[Avg Confidence] =
+        AVERAGE ( fact_sme_risk_monthly[confidence] )
+
+    // ---------------------------------------------------------------- Impact (funder method)
+    // WAGR is written as its identity SUM(latest)/SUM(baseline) - 1 so that it stays correct for ANY
+    // selection (one programme, a funder, a family): weights are re-based on whatever is selected.
+    MEASURE fact_sme_impact[WAGR] =
+        VAR Baseline = SUM ( fact_sme_impact[baseline_turnover] )
+        RETURN IF ( Baseline > 0, DIVIDE ( SUM ( fact_sme_impact[latest_turnover] ), Baseline ) - 1 )
+
+    MEASURE fact_sme_impact[WAGR Contribution] =
+        VAR SelectionBaseline = CALCULATE ( SUM ( fact_sme_impact[baseline_turnover] ), ALLSELECTED ( fact_sme_impact[participant_id] ) )
+        RETURN DIVIDE ( SUM ( fact_sme_impact[latest_turnover] ) - SUM ( fact_sme_impact[baseline_turnover] ), SelectionBaseline )
+
+    MEASURE fact_sme_impact[Median Growth] =
+        MEDIAN ( fact_sme_impact[growth] )
+
+    MEASURE fact_sme_impact[Net Permanent Jobs (Impact)] =
+        SUM ( fact_sme_impact[net_permanent_jobs] )
+
+    // ---------------------------------------------------------------- Long-run history
+    MEASURE fact_sme_annual[Annual Turnover (History)] =
+        SUM ( fact_sme_annual[annual_turnover] )
+
+    MEASURE fact_sme_annual[Turnover incl. Annual History] =
+        [Turnover] + [Annual Turnover (History)]      // slice by dim_date[year] only

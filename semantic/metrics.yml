@@ -1,0 +1,236 @@
+# KPI Definition Register - single source of truth for every governed measure.
+# docs/metric-dictionary.md is GENERATED from this file (make docs); tests/test_semantic.py checks that
+# every measure in semantic/measures.dax is registered here and vice versa, and that every sql_reference exists.
+#
+# owner "(confirm)" = proposed owner awaiting sign-off.
+
+defaults:
+  source: All reporting systems (precedence-resolved)
+  owner: M&E
+  refresh: Nightly
+
+metrics:
+  # ------------------------------------------------------------------ Programme and SMEs
+  - name: SMEs Supported
+    folder: Programme and SMEs
+    table: dim_participant
+    definition: SMEs in the selected programmes, all roster statuses and years
+    source: Programme rosters
+    used_in: [Model only]
+    watch_out: Includes leavers and past cohorts
+  - name: Active SMEs
+    folder: Programme and SMEs
+    table: dim_participant
+    definition: SMEs on the current active roster
+    source: Programme rosters
+    owner: Programme teams (confirm)
+    refresh: When rosters change
+    used_in: [Model only]
+    watch_out: Rosters are the source of truth over system status
+  - name: Reporting SMEs
+    folder: Programme and SMEs
+    table: fact_sme_month
+    definition: SMEs with at least one resolved report in the selection
+    used_in: [SME Performance]
+  - name: "% Women-owned"
+    folder: Programme and SMEs
+    table: dim_participant
+    definition: Share of SMEs that are women-owned, where ownership was captured
+    source: Participant profile
+    owner: Programme teams (confirm)
+    used_in: [Model only]
+    watch_out: Not-captured SMEs are excluded from the base
+
+  # ------------------------------------------------------------------ Financial
+  - name: Turnover
+    folder: Financial
+    table: fact_sme_month
+    definition: Sum of reported turnover, excluding months flagged EXCLUDE as outliers
+    used_in: [SME Performance, Impact]
+    watch_out: Legacy income-only cohorts use income as turnover (turnover_basis = income)
+    sql_reference: sql/measures/04_turnover_long_run.sql
+  - name: Net Profit
+    folder: Financial
+    table: fact_sme_month
+    definition: Sum of reported net profit (outlier months excluded)
+    used_in: [SME Performance]
+  - name: Total Income
+    folder: Financial
+    table: fact_sme_month
+    definition: Sum of reported income (outlier months excluded)
+    used_in: [SME Performance]
+  - name: Total Expenses
+    folder: Financial
+    table: fact_sme_month
+    definition: Sum of reported expenses (outlier months excluded)
+    used_in: [SME Performance]
+  - name: Net Margin
+    folder: Financial
+    table: fact_sme_month
+    definition: Net profit / turnover, over months where BOTH were reported
+    used_in: [SME Performance]
+    watch_out: Months with only one of the two are left out of both numerator and denominator
+  - name: Avg Monthly Turnover per SME
+    folder: Financial
+    table: fact_sme_month
+    definition: Turnover / number of SME-months with turnover reported
+    used_in: [Model only]
+  - name: Profitable SMEs (Latest)
+    folder: Financial
+    table: fact_sme_month
+    definition: SMEs whose most recent reported net profit is above zero
+    used_in: [Model only]
+
+  # ------------------------------------------------------------------ Jobs
+  - name: Net Jobs
+    folder: Jobs
+    table: fact_sme_month
+    definition: Per SME, last minus first reported total headcount in the selection; summed over SMEs
+    used_in: [SME Performance]
+    watch_out: Months with total_employees 0 or blank count as jobs missing, not as zero jobs
+    sql_reference: sql/measures/02_net_jobs_programme.sql
+  - name: Net Permanent Jobs (Period)
+    folder: Jobs
+    table: fact_sme_month
+    definition: As Net Jobs, permanent staff only
+    source: All systems except the new portal (no permanent-employees question)
+    used_in: [SME Performance]
+    watch_out: New-portal cohorts show blank until the question is added
+  - name: Employees (Latest)
+    folder: Jobs
+    table: fact_sme_month
+    definition: Total employees at each SME's latest report with jobs, summed
+    used_in: [SME Performance]
+  - name: Employees (Active SMEs)
+    folder: Jobs
+    table: fact_sme_month
+    definition: Employees (Latest) for SMEs on the active roster - use for headlines
+    used_in: [SME Performance]
+
+  # ------------------------------------------------------------------ Reporting
+  - name: Tracker Expected
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: SME-months expected, from roster and calendar (not from reports)
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+    watch_out: Counts months, not SMEs
+  - name: Tracker Due
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: Expected SME-months whose deadline has passed
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+  - name: Tracker Reported
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: Due SME-months with financials AND jobs reported
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+  - name: Tracker Missing
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: Past-deadline SME-months with nothing reported
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+  - name: Tracker Partial
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: SME-months with only financials or only jobs
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+  - name: Tracker Not Yet Due
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: Not reported, deadline not yet passed
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+    watch_out: Becomes Missing the day after the deadline
+  - name: Tracker Reporting Rate
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: Tracker Reported / Tracker Due
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+    watch_out: Deadline day is a parameter (deadline_day) - confirm the policy value
+    sql_reference: sql/measures/01_reporting_rate_programme_month.sql
+  - name: SMEs with Missing Reports
+    folder: Reporting
+    table: fact_reporting_tracker
+    definition: SMEs with at least one Missing or Partial month in the selection
+    source: Reporting tracker
+    used_in: [Missing Reporters]
+    watch_out: Counts SMEs, not months
+
+  # ------------------------------------------------------------------ Risk (internal)
+  - name: SMEs Assessed
+    folder: Risk (internal)
+    table: fact_sme_risk_monthly
+    definition: SMEs with a risk score in the selection
+    source: Risk score
+    owner: M&E with programme managers
+    refresh: Nightly; locked monthly after sign-off
+    used_in: [SME Risk]
+    watch_out: Filter to one month (is_current); internal follow-up only, never reported as impact
+  - name: Critical SMEs
+    folder: Risk (internal)
+    table: fact_sme_risk_monthly
+    definition: SMEs in the Critical tier (score >= 5)
+    source: Risk score
+    owner: M&E with programme managers
+    used_in: [SME Risk]
+  - name: High Risk SMEs
+    folder: Risk (internal)
+    table: fact_sme_risk_monthly
+    definition: SMEs in the High tier (score 3-4)
+    source: Risk score
+    owner: M&E with programme managers
+    used_in: [SME Risk]
+  - name: Avg Confidence
+    folder: Risk (internal)
+    table: fact_sme_risk_monthly
+    definition: Average share of the four indicators that could be scored
+    source: Risk score
+    used_in: [SME Risk]
+    watch_out: Low confidence = little data, not low risk
+
+  # ------------------------------------------------------------------ Impact
+  - name: WAGR
+    folder: Impact
+    table: fact_sme_impact
+    definition: Baseline-weighted average revenue growth = SUM(latest) / SUM(baseline) - 1
+    used_in: [Impact]
+    watch_out: Late reports after a steering committee can move the figure; snapshot before presenting
+    sql_reference: sql/measures/03_wagr_programme.sql
+  - name: WAGR Contribution
+    folder: Impact
+    table: fact_sme_impact
+    definition: An SME's share of WAGR in the current selection; contributions sum to WAGR
+    used_in: [Impact]
+    sql_reference: sql/measures/03_wagr_programme.sql
+  - name: Median Growth
+    folder: Impact
+    table: fact_sme_impact
+    definition: Median SME revenue growth from baseline to latest
+    used_in: [Impact]
+  - name: Net Permanent Jobs (Impact)
+    folder: Impact
+    table: fact_sme_impact
+    definition: Last minus first permanent headcount for SMEs in the impact method
+    used_in: [Impact]
+
+  # ------------------------------------------------------------------ Long-run history
+  - name: Annual Turnover (History)
+    folder: Annual history
+    table: fact_sme_annual
+    definition: Annual turnover from before monthly reporting existed, by calendar year
+    source: Legacy annual records
+    used_in: [Model only]
+    watch_out: Not included in Net Jobs, Net Margin or any reporting measure
+  - name: Turnover incl. Annual History
+    folder: Annual history
+    table: fact_sme_annual
+    definition: Monthly turnover plus annual history - one continuous yearly series from 2008
+    used_in: [Model only]
+    watch_out: Slice by dim_date year only
+    sql_reference: sql/measures/04_turnover_long_run.sql
